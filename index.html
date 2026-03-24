@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meta Ads Library — Competitor Dashboard</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root {
+  --bg: #0e0f11;
+  --surface: #16181c;
+  --surface2: #1e2025;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #f0f0f0;
+  --muted: #6b7280;
+  --muted2: #9ca3af;
+  --accent: #4ade80;
+  --accent2: #86efac;
+  --fb: #4f86f7;
+  --sidebar-w: 230px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Calibri', 'Gill Sans', 'Trebuchet MS', sans-serif; font-size: 13px; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+/* TOP BAR */
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 20px; height: 48px; border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0; gap: 16px; }
+.topbar-brand { display: flex; align-items: center; gap: 8px; }
+.topbar-brand svg { width: 18px; height: 18px; }
+.topbar-title { font-size: 13px; font-weight: 700; letter-spacing: .02em; font-family: 'Calibri', sans-serif; }
+.topbar-title span { color: var(--muted); font-weight: 400; }
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.pill { font-family: 'Calibri', 'Consolas', monospace; font-size: 10px; padding: 3px 8px; border-radius: 20px; border: 1px solid var(--border2); color: var(--muted2); }
+.pill.live { border-color: var(--accent); color: var(--accent); display: flex; align-items: center; gap: 5px; }
+.pill.live::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+.search-box { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; padding: 5px 10px; color: var(--text); font-family: 'Calibri', sans-serif; font-size: 12px; width: 200px; outline: none; }
+.search-box::placeholder { color: var(--muted); }
+.search-box:focus { border-color: rgba(255,255,255,0.25); }
+
+/* Upload button */
+.upload-btn { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; padding: 5px 12px; color: var(--accent); font-family: 'Calibri', sans-serif; font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: all .2s; font-weight: 600; }
+.upload-btn:hover { border-color: var(--accent); background: rgba(74,222,128,.08); }
+.upload-btn svg { width: 14px; height: 14px; }
+
+/* Data panel overlay */
+.data-panel-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 200; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.data-panel-overlay.open { opacity: 1; pointer-events: all; }
+.data-panel { background: var(--surface); border: 1px solid var(--border2); border-radius: 12px; width: 640px; max-height: 85vh; overflow-y: auto; padding: 28px; }
+.data-panel h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+.data-panel .subtitle { font-size: 12px; color: var(--muted); margin-bottom: 20px; }
+.data-panel-close { float: right; background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; }
+
+.upload-zone { border: 2px dashed var(--border2); border-radius: 10px; padding: 32px; text-align: center; cursor: pointer; transition: all .2s; margin-bottom: 16px; }
+.upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: rgba(74,222,128,.04); }
+.upload-zone h3 { font-size: 14px; margin-bottom: 6px; color: var(--text); }
+.upload-zone p { font-size: 11px; color: var(--muted); }
+.upload-zone .icon { font-size: 28px; margin-bottom: 8px; }
+
+.or-divider { text-align: center; color: var(--muted); font-size: 11px; margin: 12px 0; position: relative; }
+.or-divider::before, .or-divider::after { content: ''; position: absolute; top: 50%; width: calc(50% - 20px); height: 1px; background: var(--border); }
+.or-divider::before { left: 0; }
+.or-divider::after { right: 0; }
+
+.url-input-row { display: flex; gap: 8px; margin-bottom: 16px; }
+.url-input { flex: 1; background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; padding: 8px 12px; color: var(--text); font-family: 'Calibri', sans-serif; font-size: 12px; outline: none; }
+.url-input::placeholder { color: var(--muted); }
+.url-input:focus { border-color: rgba(255,255,255,.25); }
+.load-url-btn { background: var(--accent); color: var(--bg); border: none; border-radius: 6px; padding: 8px 16px; font-family: 'Calibri', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.load-url-btn:hover { opacity: .85; }
+
+.data-status { padding: 12px 16px; border-radius: 8px; font-size: 12px; margin-bottom: 12px; display: none; }
+.data-status.success { display: block; background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.3); color: var(--accent); }
+.data-status.error { display: block; background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.3); color: #f87171; }
+
+.column-info { background: var(--surface2); border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+.column-info h4 { font-size: 11px; color: var(--muted2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+.column-info code { font-size: 10px; color: var(--accent2); background: var(--bg); padding: 2px 6px; border-radius: 3px; margin: 2px; display: inline-block; font-family: 'Consolas', monospace; }
+
+.panel-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.btn-secondary { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; padding: 8px 16px; color: var(--text); font-family: 'Calibri', sans-serif; font-size: 12px; cursor: pointer; }
+.btn-secondary:hover { border-color: var(--border2); background: rgba(255,255,255,.05); }
+.btn-primary { background: var(--accent); color: var(--bg); border: none; border-radius: 6px; padding: 8px 16px; font-family: 'Calibri', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; }
+.btn-primary:hover { opacity: .85; }
+.btn-danger { background: rgba(248,113,113,.15); border: 1px solid rgba(248,113,113,.3); color: #f87171; border-radius: 6px; padding: 8px 16px; font-family: 'Calibri', sans-serif; font-size: 12px; cursor: pointer; }
+.btn-danger:hover { background: rgba(248,113,113,.25); }
+
+/* LAYOUT */
+.app-body { display: flex; flex: 1; overflow: hidden; }
+
+/* SIDEBAR */
+.sidebar { width: var(--sidebar-w); border-right: 1px solid var(--border); background: var(--surface); flex-shrink: 0; overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
+.sidebar::-webkit-scrollbar { width: 3px; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+.filter-section h4 { font-size: 9px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; padding-left: 4px; }
+.filter-item { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 5px; cursor: pointer; transition: background .15s; border: 1px solid transparent; }
+.filter-item:hover { background: var(--surface2); }
+.filter-item.active { background: var(--surface2); border-color: var(--border2); }
+.filter-left { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.filter-count { font-family: 'Calibri', 'Consolas', monospace; font-size: 10px; color: var(--muted); background: var(--bg); padding: 1px 5px; border-radius: 3px; }
+.filter-item.active .filter-count { color: var(--accent2); }
+.sidebar-divider { height: 1px; background: var(--border); }
+
+/* MAIN */
+.main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.main::-webkit-scrollbar { width: 4px; }
+.main::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* KPI ROW */
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.kpi-card { background: var(--surface2); border-radius: 8px; padding: 12px 14px; border: 1px solid var(--border); }
+.kpi-label { font-size: 10px; color: var(--muted); font-weight: 500; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
+.kpi-val { font-size: 26px; font-weight: 600; line-height: 1; font-family: 'Calibri', 'Consolas', monospace; }
+.kpi-val.green { color: var(--accent); }
+.kpi-val.sm { font-size: 16px; margin-top: 3px; }
+.kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+/* CHARTS ROW */
+.charts-row { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.chart-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+.chart-panel h3 { font-size: 11px; font-weight: 600; color: var(--muted2); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 12px; }
+
+/* HORIZONTAL BARS */
+.hbar-row { margin-bottom: 8px; }
+.hbar-meta { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; }
+.hbar-name { display: flex; align-items: center; gap: 6px; color: var(--muted2); }
+.hbar-count { font-family: 'Calibri', 'Consolas', monospace; font-size: 10px; color: var(--muted); }
+.hbar-track { height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+.hbar-fill { height: 100%; border-radius: 2px; transition: width .5s ease; }
+
+/* DONUT */
+.donut-wrap { display: flex; align-items: center; gap: 14px; }
+.donut-legend { flex: 1; }
+.legend-row { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 11px; }
+.legend-row:last-child { border-bottom: none; }
+.legend-left { display: flex; align-items: center; gap: 7px; color: var(--muted2); }
+.legend-pct { font-family: 'Calibri', 'Consolas', monospace; font-size: 10px; color: var(--muted); }
+
+/* TIMELINE */
+.timeline-section { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.timeline-section h3 { font-size: 11px; font-weight: 600; color: var(--muted2); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 10px; }
+.tl-row { display: grid; grid-template-columns: 150px 1fr 40px; align-items: center; gap: 10px; margin-bottom: 5px; font-size: 11px; }
+.tl-name { color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-track { position: relative; height: 14px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+.tl-bar { position: absolute; top: 0; height: 100%; border-radius: 3px; opacity: .8; }
+.tl-num { font-family: 'Calibri', 'Consolas', monospace; color: var(--muted); text-align: right; }
+.tl-axis { display: grid; grid-template-columns: 150px 1fr 40px; gap: 10px; margin-bottom: 8px; }
+.tl-axis-labels { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted); font-family: 'Calibri', 'Consolas', monospace; }
+
+/* AD CARDS SECTION */
+.ads-section { flex: 1; padding: 12px 16px 20px; }
+.ads-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.ads-header h3 { font-size: 11px; font-weight: 600; color: var(--muted2); letter-spacing: .04em; text-transform: uppercase; }
+.ads-count { font-family: 'Calibri', 'Consolas', monospace; font-size: 11px; color: var(--accent); }
+.ad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ad-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; cursor: pointer; transition: border-color .2s, background .2s; }
+.ad-card:hover { border-color: var(--border2); background: var(--surface2); }
+.ad-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.brand-badge { font-size: 9px; padding: 2px 6px; border-radius: 3px; font-weight: 600; letter-spacing: .03em; }
+.ad-status { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--accent); font-family: 'Calibri', 'Consolas', monospace; }
+.ad-status::before { content:''; width:5px; height:5px; border-radius:50%; background:var(--accent); }
+.ad-product { font-size: 12px; font-weight: 500; margin-bottom: 6px; line-height: 1.4; color: var(--text); }
+.ad-copy { font-size: 11px; color: var(--muted); line-height: 1.45; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ad-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.meta-tag { font-size: 9px; font-family: 'Calibri', 'Consolas', monospace; padding: 2px 6px; border-radius: 3px; background: var(--surface2); color: var(--muted2); border: 1px solid var(--border); }
+.no-results { grid-column: 1/-1; text-align: center; padding: 40px; color: var(--muted); font-size: 13px; }
+
+/* Empty state */
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px 40px; text-align: center; flex: 1; }
+.empty-state .icon { font-size: 48px; margin-bottom: 16px; opacity: .5; }
+.empty-state h2 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+.empty-state p { font-size: 13px; color: var(--muted); max-width: 400px; line-height: 1.5; margin-bottom: 20px; }
+
+/* MODAL */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.75); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+.modal { background: var(--surface); border: 1px solid var(--border2); border-radius: 12px; width: 100%; max-width: 600px; max-height: 85vh; overflow-y: auto; padding: 24px; }
+.modal::-webkit-scrollbar { width: 3px; }
+.modal::-webkit-scrollbar-thumb { background: var(--border2); }
+.modal-close { float: right; background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; }
+.modal-adv { font-size: 11px; color: var(--muted); margin-bottom: 4px; font-family: 'Calibri', 'Consolas', monospace; }
+.modal-product { font-size: 18px; font-weight: 600; margin-bottom: 16px; line-height: 1.3; }
+.modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.modal-field { background: var(--surface2); border-radius: 6px; padding: 10px 12px; }
+.modal-field label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; display: block; margin-bottom: 4px; }
+.modal-field span { font-size: 12px; color: var(--text); }
+.modal-full { background: var(--surface2); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; }
+.modal-full label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; display: block; margin-bottom: 4px; }
+.modal-full p { font-size: 12px; color: var(--muted2); line-height: 1.55; }
+.modal-lib { font-family: 'Calibri', 'Consolas', monospace; font-size: 10px; color: var(--muted); margin-top: 12px; }
+.modal-lib a { color: var(--fb); text-decoration: none; }
+.modal-lib a:hover { text-decoration: underline; }
+
+/* Export button */
+.export-btn { background: none; border: 1px solid var(--border2); border-radius: 5px; padding: 4px 10px; color: var(--muted2); font-size: 10px; cursor: pointer; font-family: 'Calibri', sans-serif; }
+.export-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Source badge */
+.source-badge { font-size: 9px; padding: 2px 8px; border-radius: 10px; font-family: 'Consolas', monospace; }
+.source-badge.csv { background: rgba(96,165,250,.12); color: #60a5fa; border: 1px solid rgba(96,165,250,.3); }
+.source-badge.url { background: rgba(167,139,250,.12); color: #a78bfa; border: 1px solid rgba(167,139,250,.3); }
+.source-badge.local { background: rgba(148,163,184,.12); color: #94a3b8; border: 1px solid rgba(148,163,184,.3); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-brand">
+    <svg viewBox="0 0 20 20" fill="none">
+      <rect width="20" height="20" rx="4" fill="#1877F2"/>
+      <path d="M13 10h-2v6h-2v-6H7V8h2V7c0-1.7 1-2.7 2.6-2.7.5 0 1 .05 1.4.1V6h-1c-.8 0-.9.4-.9.9V8h2l-.1 2z" fill="white"/>
+    </svg>
+    <span class="topbar-title">Meta Ads Library <span>/ Competitor Monitor — Sri Lanka Paint & Coatings</span></span>
+  </div>
+  <div class="topbar-right">
+    <span class="pill live">Live audit</span>
+    <span class="pill source-badge local" id="source-badge">No data loaded</span>
+    <span class="pill" id="last-updated"></span>
+    <button class="upload-btn" id="open-data-panel" title="Upload CSV/Excel data">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      Update Data
+    </button>
+    <button class="export-btn" id="export-csv" title="Export current data as CSV">Export CSV</button>
+    <input class="search-box" id="search" type="text" placeholder="Search ads, products, brands…">
+  </div>
+</div>
+
+<div class="app-body">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main" id="main">
+    <div class="kpi-row" id="kpis"></div>
+    <div class="charts-row" id="charts"></div>
+    <div class="timeline-section" id="timeline"></div>
+    <div class="ads-section">
+      <div class="ads-header">
+        <h3>Ad cards</h3>
+        <span class="ads-count" id="ads-count"></span>
+      </div>
+      <div class="ad-grid" id="ad-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Data Upload Panel -->
+<div class="data-panel-overlay" id="data-panel-overlay">
+  <div class="data-panel">
+    <button class="data-panel-close" onclick="closeDataPanel()">&times;</button>
+    <h2>Update Dashboard Data</h2>
+    <p class="subtitle">Upload a CSV or Excel file, or load from a URL. Your data replaces the current dashboard.</p>
+
+    <div class="upload-zone" id="upload-zone">
+      <div class="icon">📄</div>
+      <h3>Drop CSV or Excel file here</h3>
+      <p>or click to browse — supports .csv, .xlsx, .xls, .tsv</p>
+      <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.tsv" style="display:none">
+    </div>
+
+    <div class="or-divider">or</div>
+
+    <div class="url-input-row">
+      <input class="url-input" id="csv-url" type="text" placeholder="Paste a public CSV URL (Google Sheets, GitHub raw, etc.)">
+      <button class="load-url-btn" onclick="loadFromURL()">Load</button>
+    </div>
+
+    <div class="data-status" id="data-status"></div>
+
+    <div class="column-info">
+      <h4>Expected columns (match your export headers)</h4>
+      <code>Advertiser</code>
+      <code>Product / Sub-brand</code>
+      <code>FB Handle</code>
+      <code>FB Followers</code>
+      <code>IG Handle</code>
+      <code>IG Followers</code>
+      <code>Category</code>
+      <code>Library ID</code>
+      <code>Date Started</code>
+      <code>Platforms</code>
+      <code>Status</code>
+      <code>Ad Type</code>
+      <code>Language</code>
+      <code>Copy / Message Summary</code>
+      <code>Creative Description</code>
+      <code>CTA</code>
+      <code>Notes</code>
+    </div>
+
+    <div class="panel-actions">
+      <button class="btn-danger" onclick="clearData()">Clear all data</button>
+      <button class="btn-secondary" onclick="downloadTemplate()">Download template CSV</button>
+      <button class="btn-secondary" onclick="closeDataPanel()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ad Detail Modal -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<script>
+// ==========================================
+// DATA LAYER — CSV-powered with localStorage
+// ==========================================
+
+const STORAGE_KEY = 'meta_ads_dashboard_data';
+const STORAGE_META_KEY = 'meta_ads_dashboard_meta';
+
+let ADS = [];
+let dataSource = 'none';
+
+// Required columns
+const REQUIRED_COLS = ['Advertiser', 'Product / Sub-brand', 'Date Started', 'Ad Type', 'Language', 'Status'];
+
+function saveToStorage(ads, meta) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ads));
+    localStorage.setItem(STORAGE_META_KEY, JSON.stringify(meta));
+  } catch(e) {
+    console.warn('localStorage full or unavailable:', e);
+  }
+}
+
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const meta = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || '{}');
+    if (raw) {
+      ADS = JSON.parse(raw);
+      dataSource = meta.source || 'local';
+      updateSourceBadge(meta);
+      return true;
+    }
+  } catch(e) {}
+  return false;
+}
+
+function updateSourceBadge(meta) {
+  const badge = document.getElementById('source-badge');
+  const updated = document.getElementById('last-updated');
+  if (meta && meta.date) {
+    updated.textContent = `Updated ${meta.date}`;
+  }
+  if (meta && meta.source === 'csv') {
+    badge.className = 'pill source-badge csv';
+    badge.textContent = `CSV: ${meta.filename || 'uploaded'}`;
+  } else if (meta && meta.source === 'url') {
+    badge.className = 'pill source-badge url';
+    badge.textContent = 'URL source';
+  } else if (ADS.length) {
+    badge.className = 'pill source-badge local';
+    badge.textContent = `${ADS.length} ads loaded`;
+  } else {
+    badge.className = 'pill source-badge local';
+    badge.textContent = 'No data';
+  }
+}
+
+function clearData() {
+  if (!confirm('Clear all dashboard data? You can re-upload anytime.')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(STORAGE_META_KEY);
+  ADS = [];
+  dataSource = 'none';
+  updateSourceBadge({});
+  render();
+  closeDataPanel();
+}
+
+// Parse CSV text into ad objects
+function parseCSVToAds(csvText) {
+  const result = Papa.parse(csvText, { header: true, skipEmptyLines: true, dynamicTyping: false });
+  if (result.errors.length > 0) {
+    const critical = result.errors.filter(e => e.type === 'Delimiter' || e.type === 'FieldMismatch');
+    if (critical.length) throw new Error(`CSV parse error: ${critical[0].message}`);
+  }
+  // Validate required columns
+  const headers = result.meta.fields || [];
+  const missing = REQUIRED_COLS.filter(c => !headers.includes(c));
+  if (missing.length) throw new Error(`Missing required columns: ${missing.join(', ')}`);
+
+  // Normalize — fill defaults for optional cols
+  return result.data.map((row, i) => ({
+    '#': row['#'] || String(i+1),
+    'Advertiser': (row['Advertiser'] || '').trim(),
+    'Product / Sub-brand': row['Product / Sub-brand'] || '',
+    'FB Handle': row['FB Handle'] || '',
+    'FB Followers': row['FB Followers'] || '',
+    'IG Handle': row['IG Handle'] || '',
+    'IG Followers': row['IG Followers'] || '',
+    'Category': row['Category'] || '',
+    'Library ID': row['Library ID'] || '',
+    'Date Started': row['Date Started'] || '',
+    'Platforms': row['Platforms'] || '',
+    'Status': row['Status'] || 'Active',
+    'Ad Type': row['Ad Type'] || '',
+    'Language': row['Language'] || '',
+    'Copy / Message Summary': row['Copy / Message Summary'] || '',
+    'Creative Description': row['Creative Description'] || '',
+    'CTA': row['CTA'] || '',
+    'Notes': row['Notes'] || ''
+  })).filter(r => r.Advertiser); // skip empty rows
+}
+
+// Handle file upload
+function handleFileUpload(file) {
+  const status = document.getElementById('data-status');
+  const ext = file.name.split('.').pop().toLowerCase();
+
+  if (ext === 'csv' || ext === 'tsv') {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const ads = parseCSVToAds(e.target.result);
+        ADS = ads;
+        const meta = { source: 'csv', filename: file.name, date: new Date().toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'}), count: ads.length };
+        saveToStorage(ads, meta);
+        updateSourceBadge(meta);
+        status.className = 'data-status success';
+        status.textContent = `✓ Loaded ${ads.length} ads from ${file.name}`;
+        render();
+      } catch(err) {
+        status.className = 'data-status error';
+        status.textContent = `✗ Error: ${err.message}`;
+      }
+    };
+    reader.readAsText(file);
+  } else if (ext === 'xlsx' || ext === 'xls') {
+    // Load SheetJS dynamically for Excel
+    if (!window.XLSX) {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      script.onload = () => processExcel(file);
+      script.onerror = () => { status.className = 'data-status error'; status.textContent = '✗ Failed to load Excel parser. Try CSV instead.'; };
+      document.head.appendChild(script);
+    } else {
+      processExcel(file);
+    }
+  } else {
+    status.className = 'data-status error';
+    status.textContent = '✗ Unsupported file type. Use .csv, .tsv, .xlsx, or .xls';
+  }
+}
+
+function processExcel(file) {
+  const status = document.getElementById('data-status');
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const csvText = XLSX.utils.sheet_to_csv(ws);
+      const ads = parseCSVToAds(csvText);
+      ADS = ads;
+      const meta = { source: 'csv', filename: file.name, date: new Date().toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'}), count: ads.length };
+      saveToStorage(ads, meta);
+      updateSourceBadge(meta);
+      status.className = 'data-status success';
+      status.textContent = `✓ Loaded ${ads.length} ads from ${file.name} (sheet: ${wb.SheetNames[0]})`;
+      render();
+    } catch(err) {
+      status.className = 'data-status error';
+      status.textContent = `✗ Error: ${err.message}`;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// Load from URL
+async function loadFromURL() {
+  const url = document.getElementById('csv-url').value.trim();
+  const status = document.getElementById('data-status');
+  if (!url) { status.className = 'data-status error'; status.textContent = '✗ Please enter a URL'; return; }
+
+  status.className = 'data-status success';
+  status.textContent = '⏳ Fetching data…';
+
+  try {
+    // Handle Google Sheets published CSV
+    let fetchUrl = url;
+    if (url.includes('docs.google.com/spreadsheets')) {
+      const match = url.match(/\/d\/([a-zA-Z0-9_-]+)/);
+      if (match) fetchUrl = `https://docs.google.com/spreadsheets/d/${match[1]}/export?format=csv`;
+    }
+    const resp = await fetch(fetchUrl);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    const ads = parseCSVToAds(text);
+    ADS = ads;
+    const meta = { source: 'url', url: url, date: new Date().toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'}), count: ads.length };
+    saveToStorage(ads, meta);
+    updateSourceBadge(meta);
+    status.className = 'data-status success';
+    status.textContent = `✓ Loaded ${ads.length} ads from URL`;
+    render();
+  } catch(err) {
+    status.className = 'data-status error';
+    status.textContent = `✗ Failed to load: ${err.message}. Check the URL is publicly accessible.`;
+  }
+}
+
+// Template CSV download
+function downloadTemplate() {
+  const headers = ['#','Advertiser','Product / Sub-brand','FB Handle','FB Followers','IG Handle','IG Followers','Category','Library ID','Date Started','Platforms','Status','Ad Type','Language','Copy / Message Summary','Creative Description','CTA','Notes'];
+  const sample = ['1','JAT Paints','WHITE by JAT','@jat_paints','5.1K','@jat_paints','74','Home Decor','1234567890','24 Mar 2026','Facebook, Instagram','Active','Single Image','Sinhala','Sample ad copy here','Creative description here','Shop Now','Notes here'];
+  const csv = headers.join(',') + '\n' + sample.map(v => `"${v}"`).join(',') + '\n';
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'meta_ads_template.csv';
+  a.click();
+}
+
+// Export current data
+function exportCurrentCSV() {
+  if (!ADS.length) return alert('No data to export.');
+  const headers = Object.keys(ADS[0]);
+  const rows = ADS.map(ad => headers.map(h => `"${(ad[h]||'').replace(/"/g,'""')}"`).join(','));
+  const csv = headers.join(',') + '\n' + rows.join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `meta_ads_export_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+// ==========================================
+// BRAND COLORS — auto-generate for unknown brands
+// ==========================================
+
+const BRAND_COLORS_BASE = {
+  'Asian Paints Causeway': '#f87171',
+  'Asian Paints Causeway (PIT PASS)': '#fb923c',
+  'JAT Paints': '#facc15',
+  'JAT Wood Coatings': '#a78bfa',
+  'JAT Furnishing': '#f472b6',
+  "Dulux - Let's Colour": '#34d399',
+  'Nippon Paint Lanka': '#60a5fa',
+  'Multilac': '#94a3b8',
+  'Royal Paint Shop': '#f9a8d4',
+  'DFCC Bank': '#6ee7b7',
+  "People's Bank": '#fbbf24',
+  'T&O Enterprises': '#c084fc'
+};
+
+const COLOR_POOL = ['#f87171','#fb923c','#facc15','#a78bfa','#f472b6','#34d399','#60a5fa','#94a3b8','#f9a8d4','#6ee7b7','#fbbf24','#c084fc','#38bdf8','#e879f9','#fb7185','#a3e635','#2dd4bf','#fca5a5'];
+let assignedColors = {};
+
+function getBrandColor(name) {
+  const norm = normAdv(name);
+  if (BRAND_COLORS_BASE[name]) return BRAND_COLORS_BASE[name];
+  if (BRAND_COLORS_BASE[norm]) return BRAND_COLORS_BASE[norm];
+  if (assignedColors[norm]) return assignedColors[norm];
+  // Hash-based assignment
+  let hash = 0;
+  for (let i = 0; i < norm.length; i++) hash = norm.charCodeAt(i) + ((hash << 5) - hash);
+  assignedColors[norm] = COLOR_POOL[Math.abs(hash) % COLOR_POOL.length];
+  return assignedColors[norm];
+}
+
+function getBrandBG(name) {
+  const c = getBrandColor(name);
+  // Convert hex to rgba with 0.15 opacity
+  const r = parseInt(c.slice(1,3),16), g = parseInt(c.slice(3,5),16), b = parseInt(c.slice(5,7),16);
+  return `rgba(${r},${g},${b},.15)`;
+}
+
+// Normalize advertiser for grouping
+function normAdv(a) {
+  if (a.includes('Asian Paints Causeway')) return 'Asian Paints Causeway';
+  return a;
+}
+
+// ==========================================
+// DASHBOARD LOGIC (same as original, but using dynamic ADS)
+// ==========================================
+
+let activeFilters = { advertiser: 'All', language: 'All', adType: 'All' };
+let searchQ = '';
+
+function filtered() {
+  return ADS.filter(ad => {
+    const advMatch = activeFilters.advertiser === 'All' || normAdv(ad.Advertiser) === activeFilters.advertiser;
+    const langMatch = activeFilters.language === 'All' || ad.Language === activeFilters.language;
+    const typeMatch = activeFilters.adType === 'All' || ad['Ad Type'].includes(activeFilters.adType);
+    const q = searchQ.toLowerCase();
+    const searchMatch = !q || [ad.Advertiser, ad['Product / Sub-brand'], ad['Copy / Message Summary'], ad['Creative Description'], ad.Language].some(v => v && v.toLowerCase().includes(q));
+    return advMatch && langMatch && typeMatch && searchMatch;
+  });
+}
+
+function buildSidebar() {
+  const advCounts = {};
+  ADS.forEach(a => { const k = normAdv(a.Advertiser); advCounts[k] = (advCounts[k]||0)+1; });
+  const advList = [['All', ADS.length], ...Object.entries(advCounts).sort((a,b)=>b[1]-a[1])];
+  const langCounts = {};
+  ADS.forEach(a => { if(a.Language) langCounts[a.Language] = (langCounts[a.Language]||0)+1; });
+  const typeCounts = {};
+  ADS.forEach(a => {
+    const t = a['Ad Type'].includes('Video') ? 'Video' : a['Ad Type'].includes('Carousel') ? 'Carousel' : 'Image';
+    typeCounts[t] = (typeCounts[t]||0)+1;
+  });
+
+  const sidebar = document.getElementById('sidebar');
+  sidebar.innerHTML = `
+    <div class="filter-section">
+      <h4>Advertiser</h4>
+      ${advList.map(([name, count]) => `
+        <div class="filter-item ${activeFilters.advertiser === name ? 'active' : ''}" data-filter="advertiser" data-val="${name}">
+          <span class="filter-left">
+            ${name !== 'All' ? `<span class="dot" style="background:${getBrandColor(name)}"></span>` : ''}
+            ${name === 'All' ? '<span style="color:var(--muted2)">All brands</span>' : `<span>${name}</span>`}
+          </span>
+          <span class="filter-count">${count}</span>
+        </div>`).join('')}
+    </div>
+    <div class="sidebar-divider"></div>
+    <div class="filter-section">
+      <h4>Language</h4>
+      ${[['All', ADS.length], ...Object.entries(langCounts)].map(([name, count]) => `
+        <div class="filter-item ${activeFilters.language === name ? 'active' : ''}" data-filter="language" data-val="${name}">
+          <span class="filter-left">${name === 'All' ? 'All' : name}</span>
+          <span class="filter-count">${count}</span>
+        </div>`).join('')}
+    </div>
+    <div class="sidebar-divider"></div>
+    <div class="filter-section">
+      <h4>Ad Format</h4>
+      ${[['All', ADS.length], ['Video', typeCounts['Video']||0], ['Image', typeCounts['Image']||0], ['Carousel', typeCounts['Carousel']||0]].map(([name, count]) => `
+        <div class="filter-item ${activeFilters.adType === name ? 'active' : ''}" data-filter="adType" data-val="${name}">
+          <span class="filter-left">${name === 'All' ? 'All formats' : name}</span>
+          <span class="filter-count">${count}</span>
+        </div>`).join('')}
+    </div>`;
+  sidebar.querySelectorAll('.filter-item').forEach(el => {
+    el.addEventListener('click', () => { activeFilters[el.dataset.filter] = el.dataset.val; render(); });
+  });
+}
+
+function buildKPIs(data) {
+  if (!data.length) { document.getElementById('kpis').innerHTML = ''; return; }
+  const advSet = new Set(data.map(a => normAdv(a.Advertiser)));
+  const topAdv = Object.entries(data.reduce((acc, a) => { const k=normAdv(a.Advertiser); acc[k]=(acc[k]||0)+1; return acc; }, {})).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Ads tracked</div><div class="kpi-val green">${data.length}</div><div class="kpi-sub">of ${ADS.length} total</div></div>
+    <div class="kpi-card"><div class="kpi-label">Advertisers</div><div class="kpi-val">${advSet.size}</div><div class="kpi-sub">all active</div></div>
+    <div class="kpi-card"><div class="kpi-label">Most active</div><div class="kpi-val sm">${topAdv ? topAdv[0].replace(" - Let's Colour",'').replace(' (PIT PASS)','') : '—'}</div><div class="kpi-sub">${topAdv ? topAdv[1] + ' ads running' : ''}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Video dominance</div><div class="kpi-val">${Math.round(data.filter(a=>a['Ad Type'].includes('Video')).length/data.length*100)||0}<span style="font-size:16px">%</span></div><div class="kpi-sub">of visible ads</div></div>`;
+}
+
+let chartInstances = {};
+function buildCharts(data) {
+  if (!data.length) { document.getElementById('charts').innerHTML = ''; return; }
+  const advCounts = {};
+  data.forEach(a => { const k=normAdv(a.Advertiser); advCounts[k]=(advCounts[k]||0)+1; });
+  const sorted = Object.entries(advCounts).sort((a,b)=>b[1]-a[1]);
+  const max = sorted[0]?.[1] || 1;
+  const langCounts = {};
+  data.forEach(a => { langCounts[a.Language]=(langCounts[a.Language]||0)+1; });
+  const langEntries = Object.entries(langCounts).sort((a,b)=>b[1]-a[1]);
+  const langColors = ['#a78bfa','#60a5fa','#f87171','#34d399','#fbbf24'];
+  const typeCounts = {Video:0, Image:0, Carousel:0};
+  data.forEach(a => {
+    if(a['Ad Type'].includes('Video')) typeCounts.Video++;
+    else if(a['Ad Type'].includes('Carousel')) typeCounts.Carousel++;
+    else typeCounts.Image++;
+  });
+
+  document.getElementById('charts').innerHTML = `
+    <div class="chart-panel">
+      <h3>Ad volume by brand</h3>
+      ${sorted.map(([name, count]) => `
+        <div class="hbar-row">
+          <div class="hbar-meta">
+            <span class="hbar-name"><span class="dot" style="background:${getBrandColor(name)}"></span>${name.replace(" - Let's Colour",'').replace(' (PIT PASS)',' — PIT PASS')}</span>
+            <span class="hbar-count">${count}</span>
+          </div>
+          <div class="hbar-track"><div class="hbar-fill" style="width:${Math.round(count/max*100)}%;background:${getBrandColor(name)}"></div></div>
+        </div>`).join('')}
+    </div>
+    <div class="chart-panel">
+      <h3>Format split</h3>
+      <div style="position:relative;height:130px;margin-bottom:12px"><canvas id="donutChart"></canvas></div>
+      <div class="donut-legend">
+        ${[['Video',typeCounts.Video,'#34d399'],['Image',typeCounts.Image,'#60a5fa'],['Carousel',typeCounts.Carousel,'#f87171']].map(([l,v,c])=>`
+          <div class="legend-row"><span class="legend-left"><span class="dot" style="background:${c}"></span>${l}</span><span class="legend-pct">${data.length?Math.round(v/data.length*100):0}%</span></div>`).join('')}
+      </div>
+    </div>
+    <div class="chart-panel">
+      <h3>Language split</h3>
+      <div style="position:relative;height:130px;margin-bottom:12px"><canvas id="langChart"></canvas></div>
+      <div class="donut-legend">
+        ${langEntries.map(([l,v],i)=>`
+          <div class="legend-row"><span class="legend-left"><span class="dot" style="background:${langColors[i%langColors.length]}"></span>${l}</span><span class="legend-pct">${Math.round(v/data.length*100)}%</span></div>`).join('')}
+      </div>
+    </div>`;
+
+  if(chartInstances.donut) chartInstances.donut.destroy();
+  if(chartInstances.lang) chartInstances.lang.destroy();
+
+  chartInstances.donut = new Chart(document.getElementById('donutChart'), {
+    type: 'doughnut',
+    data: { labels: ['Video','Image','Carousel'], datasets: [{ data: [typeCounts.Video, typeCounts.Image, typeCounts.Carousel], backgroundColor: ['#34d399','#60a5fa','#f87171'], borderWidth: 0, hoverOffset: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } }
+  });
+  chartInstances.lang = new Chart(document.getElementById('langChart'), {
+    type: 'doughnut',
+    data: { labels: langEntries.map(e=>e[0]), datasets: [{ data: langEntries.map(e=>e[1]), backgroundColor: langColors.slice(0,langEntries.length), borderWidth: 0, hoverOffset: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } }
+  });
+}
+
+function buildTimeline(data) {
+  if (!data.length) { document.getElementById('timeline').innerHTML = ''; return; }
+  const parseDate = s => {
+    const months = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+    const parts = s.trim().split(' ');
+    if (parts.length < 3) return new Date();
+    return new Date(+parts[2], months[parts[1]]||0, +parts[0]);
+  };
+  // Auto-detect date range from data
+  const dates = data.map(a => parseDate(a['Date Started'])).filter(d => !isNaN(d));
+  if (!dates.length) { document.getElementById('timeline').innerHTML = ''; return; }
+  const minDate = new Date(Math.min(...dates));
+  const maxDate = new Date(Math.max(...dates));
+  // Extend range slightly
+  maxDate.setDate(maxDate.getDate() + 1);
+  const totalDays = Math.max(1, (maxDate - minDate) / 86400000);
+
+  const advGroups = {};
+  data.forEach(a => { const k=normAdv(a.Advertiser); if(!advGroups[k]) advGroups[k]={min:null,count:0}; const d=parseDate(a['Date Started']); if(!advGroups[k].min||d<advGroups[k].min) advGroups[k].min=d; advGroups[k].count++; });
+  const sorted = Object.entries(advGroups).sort((a,b)=>a[1].min-b[1].min);
+
+  const fmt = d => d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+
+  document.getElementById('timeline').innerHTML = `
+    <h3>Launch timeline</h3>
+    <div class="tl-axis">
+      <div></div>
+      <div class="tl-axis-labels"><span>${fmt(minDate)}</span><span>${fmt(maxDate)}</span></div>
+      <div></div>
+    </div>
+    ${sorted.map(([name,{min,count}])=>{
+      const startPct = Math.round((min-minDate)/86400000/totalDays*100);
+      const widthPct = Math.max(3, Math.round((maxDate-min)/86400000/totalDays*100));
+      return `<div class="tl-row">
+        <span class="tl-name">${name.replace(" - Let's Colour",'').replace(' (PIT PASS)',' PIT PASS')}</span>
+        <div class="tl-track"><div class="tl-bar" style="left:${startPct}%;width:${widthPct}%;background:${getBrandColor(name)}"></div></div>
+        <span class="tl-num">${count}</span>
+      </div>`;
+    }).join('')}`;
+}
+
+function buildCards(data) {
+  document.getElementById('ads-count').textContent = `${data.length} ads`;
+  const grid = document.getElementById('ad-grid');
+  if (!ADS.length) {
+    grid.innerHTML = `<div class="empty-state">
+      <div class="icon">📊</div>
+      <h2>No data loaded</h2>
+      <p>Upload a CSV or Excel file with your Meta Ads Library data to get started. Click "Update Data" in the top bar.</p>
+    </div>`;
+    return;
+  }
+  if (!data.length) { grid.innerHTML = '<div class="no-results">No ads match your filters.</div>'; return; }
+  grid.innerHTML = data.map((ad, i) => {
+    const color = getBrandColor(ad.Advertiser);
+    const bg = getBrandBG(ad.Advertiser);
+    const shortAdv = ad.Advertiser.replace(" - Let's Colour",'').replace(' (PIT PASS)',' PIT PASS').split(' ').slice(0,2).join(' ');
+    const globalIdx = ADS.indexOf(ad);
+    return `<div class="ad-card" onclick="openModal(${globalIdx})">
+      <div class="ad-card-top">
+        <span class="brand-badge" style="background:${bg};color:${color}">${shortAdv}</span>
+        <span class="ad-status">${ad.Status || 'Active'}</span>
+      </div>
+      <div class="ad-product">${ad['Product / Sub-brand']}</div>
+      <div class="ad-copy">${ad['Copy / Message Summary']}</div>
+      <div class="ad-meta">
+        <span class="meta-tag">${ad['Ad Type'].includes('Video')?'Video':ad['Ad Type'].includes('Carousel')?'Carousel':'Image'}</span>
+        <span class="meta-tag">${ad.Language}</span>
+        <span class="meta-tag">${ad['Date Started']}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function openModal(idx) {
+  const ad = ADS[idx];
+  if (!ad) return;
+  const libUrl = ad['Library ID'] ? `https://www.facebook.com/ads/library/?id=${ad['Library ID']}` : '#';
+  document.getElementById('modal-content').innerHTML = `
+    <button class="modal-close" onclick="closeModal()">×</button>
+    <div class="modal-adv">${ad.Advertiser} &nbsp;·&nbsp; ${ad['FB Handle']}</div>
+    <div class="modal-product">${ad['Product / Sub-brand']}</div>
+    <div class="modal-grid">
+      <div class="modal-field"><label>Date started</label><span>${ad['Date Started']}</span></div>
+      <div class="modal-field"><label>Ad type</label><span>${ad['Ad Type']}</span></div>
+      <div class="modal-field"><label>Language</label><span>${ad.Language}</span></div>
+      <div class="modal-field"><label>Status</label><span style="color:var(--accent)">● ${ad.Status||'Active'}</span></div>
+      <div class="modal-field"><label>CTA</label><span>${ad.CTA||'—'}</span></div>
+      <div class="modal-field"><label>Category</label><span>${ad.Category}</span></div>
+    </div>
+    <div class="modal-full"><label>Platforms</label><p>${ad.Platforms}</p></div>
+    <div class="modal-full"><label>Copy / message</label><p>${ad['Copy / Message Summary']}</p></div>
+    <div class="modal-full"><label>Creative description</label><p>${ad['Creative Description']}</p></div>
+    ${ad.Notes ? `<div class="modal-full"><label>Notes</label><p>${ad.Notes}</p></div>` : ''}
+    ${ad['Library ID'] ? `<div class="modal-lib">Library ID: ${ad['Library ID']} &nbsp;·&nbsp; <a href="${libUrl}" target="_blank">Open in Meta Ad Library ↗</a></div>` : ''}`;
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+
+// ==========================================
+// DATA PANEL CONTROLS
+// ==========================================
+
+function openDataPanel() { document.getElementById('data-panel-overlay').classList.add('open'); }
+function closeDataPanel() { document.getElementById('data-panel-overlay').classList.remove('open'); }
+
+// ==========================================
+// EVENT WIRING
+// ==========================================
+
+document.getElementById('modal-overlay').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
+document.getElementById('data-panel-overlay').addEventListener('click', e => { if(e.target===e.currentTarget) closeDataPanel(); });
+document.getElementById('search').addEventListener('input', e => { searchQ = e.target.value; render(); });
+document.getElementById('open-data-panel').addEventListener('click', openDataPanel);
+document.getElementById('export-csv').addEventListener('click', exportCurrentCSV);
+
+// File input & drag-drop
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+uploadZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { if(e.target.files[0]) handleFileUpload(e.target.files[0]); });
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('drag-over'); if(e.dataTransfer.files[0]) handleFileUpload(e.dataTransfer.files[0]); });
+
+// ==========================================
+// RENDER + INIT
+// ==========================================
+
+function render() {
+  const data = filtered();
+  buildSidebar();
+  buildKPIs(data);
+  buildCharts(data);
+  buildTimeline(data);
+  buildCards(data);
+}
+
+// Default dataset — 46 ads from 24 Mar 2026 audit
+const DEFAULT_ADS = [{"#":"1","Advertiser":"Multilac","Product / Sub-brand":"Full Product Range","FB Handle":"@multilac","FB Followers":"126.7K","IG Handle":"@multilacpaints","IG Followers":"4.4K","Category":"Home Improvement","Library ID":"1773096960315798","Date Started":"29 Jan 2026","Platforms":"Facebook","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"World-class paint manufacturing. Full product range showcase.","Creative Description":"Multi Protector, Restoration Compound, Ultra Flex 1000, Waterproofing Solution, Platinum Aqua Gloss, Rust Killer","CTA":"Call 1366 / 070 522 2555 + URL","Notes":""},{"#":"2","Advertiser":"Multilac","Product / Sub-brand":"Multilac Emulsion","FB Handle":"@multilac","FB Followers":"126.7K","IG Handle":"@multilacpaints","IG Followers":"4.4K","Category":"Home Improvement","Library ID":"1204983748361683","Date Started":"29 Jan 2026","Platforms":"Facebook","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"How to choose the right brush for Emulsion Paint.","Creative Description":"Roller brush vs Paint brush comparison with Multilac Emulsion product","CTA":"Call 1366 / 070 522 2555 + URL","Notes":""},{"#":"3","Advertiser":"Royal Paint Shop","Product / Sub-brand":"Paint Range — Super Sale","FB Handle":"@royalpaintshop.balangoda","FB Followers":"377","IG Handle":"—","IG Followers":"—","Category":"Home Improvement","Library ID":"785361827951625","Date Started":"9 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Carousel","Language":"Sinhala","Copy / Message Summary":"Avurudu Super Sale — Buy More Save More paint promotion for Balangoda customers.","Creative Description":"Super Sale — Buy 20L get 20L free, Buy 10L get 10L free, Buy 4L get 4L free, Buy 1L get 1L free","CTA":"Send Message","Notes":""},{"#":"4","Advertiser":"DFCC Bank","Product / Sub-brand":"Credit Card / 0% Instalment Plans","FB Handle":"@dfccbankplc","FB Followers":"203.3K","IG Handle":"@dfccbank.lk","IG Followers":"15K","Category":"Commercial Bank","Library ID":"934977335787430","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Carousel","Language":"English","Copy / Message Summary":"Upgrade your home! Split payments into 12 or 24-month 0% instalment plans at partner stores.","Creative Description":"Home appliances instalment offer — 1 March to 30 April 2026. Multiple partner brands shown.","CTA":"Call 0112 350 000","Notes":"Finance/payment facilitator — contextual ad for home upgrade intent audience"},{"#":"5","Advertiser":"People's Bank","Product / Sub-brand":"Credit Card / Avurudu Discount","FB Handle":"@PeoplesBankSriLanka","FB Followers":"912.1K","IG Handle":"@peoplesbanksl","IG Followers":"23.9K","Category":"Bank","Library ID":"967405015946629","Date Started":"16 Mar 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Carousel","Language":"English","Copy / Message Summary":"Up to 60% off household items & electronics this Avurudu with People's Credit Card.","Creative Description":"Avurudu discount promotion — Up to 60% off, 50% off, 35% off on household items & electronics","CTA":"Learn More (implied)","Notes":"Finance/payment facilitator — Avurudu seasonal campaign"},{"#":"6","Advertiser":"T&O Enterprises","Product / Sub-brand":"Multilac 3-in-1 Waterproofing White","FB Handle":"@tandoenterprises","FB Followers":"123","IG Handle":"—","IG Followers":"—","Category":"Paint Shop","Library ID":"1440493124539933","Date Started":"23 Mar 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"No more fear of rain or dampness — Clean & Safe home solution. Free delivery in Colombo.","Creative Description":"Multilac 3-in-1 Waterproofing Super Brilliant White Paint — Colombo area free delivery offer","CTA":"Call Now — 071 776 1425","Notes":"Total active time: 14 hrs. Small retailer running brand ads for Multilac products."},{"#":"7","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"Aqua Safe — Exterior Waterproofing","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"1598580964894671","Date Started":"13 Feb 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Tamil","Copy / Message Summary":"Aqua Safe protects every home romantically. Rain-proof walls, brilliant appearance always.","Creative Description":"Aqua Safe — Exterior Waterproofing, 3 Years Warranty. Thumbnail: house in rain with product.","CTA":"—","Notes":"Tamil-language cut of Aqua Safe campaign"},{"#":"8","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"Aqua Safe — Exterior Waterproofing","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"2212730115925837","Date Started":"13 Feb 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Aqua Safe — walls stay beautiful every day even in the rain.","Creative Description":"Aqua Safe — Exterior Waterproofing, 3 Years Warranty. Thumbnail: man with megaphone.","CTA":"Chat with us","Notes":"Sinhala version of same Aqua Safe campaign creative"},{"#":"9","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"Aqua Safe — Exterior Waterproofing","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"1575079367126028","Date Started":"19 Mar 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Aqua Safe — walls stay beautiful every day even in the rain.","Creative Description":"Aqua Safe — Exterior Waterproofing, 3 Years Warranty. Same megaphone creative re-run.","CTA":"Chat with us","Notes":"Same creative re-launched 19 Mar — possible retargeting or A/B"},{"#":"10","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"Classique GLO — Interior Paint","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"1927411261189902","Date Started":"13 Feb 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Tamil","Copy / Message Summary":"A true home. A true competition. Walls stay flawless always — Classique GLO, ALWAYS NOT OUT.","Creative Description":"Classique GLO — Cricket 'Not Out' concept. Woman with bat in living room. Walls: Not Out.","CTA":"—","Notes":"#CLASSIQUEGLO #NotOut — Tamil cut of cricket-themed campaign"},{"#":"11","Advertiser":"Asian Paints Causeway (PIT PASS)","Product / Sub-brand":"Auto Refinish (PIT PASS series)","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"1667166177786328","Date Started":"21 Mar 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Learn how to Cut & Polish your vehicle — Auto Refinish Care Tips for Life, Episode 02.","Creative Description":"PIT PASS series — Ashan Silva (National Racing Champion) in garage. Auto Refinish product branding.","CTA":"—","Notes":"#pitpass #BeyondBoundaries. Celebrity/influencer-led content series"},{"#":"12","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"Classique GLO — Interior Paint","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"936118575412105","Date Started":"12 Feb 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"A real home. A real match. A wall finish that stays flawless — Classique GLO ALWAYS NOT OUT.","Creative Description":"Classique GLO — Cricket 'Not Out' concept. Woman with bat in living room. Walls: NOT OUT.","CTA":"—","Notes":"#CLASSIQUEGLO #notout — English cut. Earliest start date in this set (12 Feb)"},{"#":"13","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"Aqua Safe — Exterior Waterproofing","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"761810533474002","Date Started":"19 Mar 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Video","Language":"Tamil","Copy / Message Summary":"Aqua Safe protects every home romantically. Rain-proof walls, brilliant appearance always.","Creative Description":"Aqua Safe — Exterior Waterproofing, 3 Years Warranty. House-in-rain thumbnail (different cut).","CTA":"—","Notes":"Second Tamil Aqua Safe creative re-run starting 19 Mar"},{"#":"14","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"AP Global App — Colour Tool","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"2138670843567395","Date Started":"22 Mar 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"No need to visit a paint shop to find colors — use AP Global app to choose colors from home.","Creative Description":"Couple at paint shop counter browsing color swatches. AP Global app CTA. #ColourWithAPGlobal","CTA":"Apply Now — asianpaintscauseway.com","Notes":"Digital tool / app promotion. Only non-video ad in this set."},{"#":"15","Advertiser":"Asian Paints Causeway (PIT PASS)","Product / Sub-brand":"Auto Refinish (PIT PASS series)","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"801609782494610","Date Started":"23 Mar 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Tips on how to correctly Paint a vehicle — PIT PASS Auto Refinish.","Creative Description":"PIT PASS — Ashan Silva in garage. Auto Refinish branding. Total active time: 20 hrs.","CTA":"—","Notes":"#PitPass #BeyondBoundaries. Very recent launch (23 Mar). 20 hrs active."},{"#":"16","Advertiser":"Asian Paints Causeway","Product / Sub-brand":"Auto Refinish — Brand / Awareness","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"818342497304623","Date Started":"22 Mar 2026","Platforms":"Facebook","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"One brand trusted across every road, region, and industry in Sri Lanka — Auto Refinish.","Creative Description":"ONE BRAND. MANY INDUSTRIES. BUILT ON TRUST. DESIGNED TO ENDURE. Train on bridge visual.","CTA":"Like Page","Notes":"Brand/authority ad for Auto Refinish. Facebook only. Awareness objective."},{"#":"17","Advertiser":"Asian Paints Causeway (PIT PASS)","Product / Sub-brand":"Auto Refinish (PIT PASS series)","FB Handle":"@asianpaintscauwaylanka","FB Followers":"243.6K","IG Handle":"@asianpaintscauseway","IG Followers":"4.3K","Category":"Retail Company","Library ID":"1492666002473067","Date Started":"22 Mar 2026","Platforms":"Facebook","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Learn how to Cut & Polish your vehicle — Auto Refinish Care Tips for Life, Episode 02.","Creative Description":"PIT PASS — Ashan Silva in garage. Episode 02. Facebook only.","CTA":"—","Notes":"#pitpass #BeyondBoundaries. Same episode 02 content, different placement/ad set."},{"#":"18","Advertiser":"Nippon Paint Lanka","Product / Sub-brand":"Wood Stain & Exterior Top Coat","FB Handle":"@NipponPaintLanka","FB Followers":"204.8K","IG Handle":"@nipponpaintlk","IG Followers":"2.2K","Category":"Home Decor","Library ID":"2121585761994067","Date Started":"16 Mar 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Welcome the New Year with a fresh start — Nippon Paint Wood Stain & Exterior Top Coat for Avurudu.","Creative Description":"Family in living room. Wood Stain + Exterior Top Coat products. Premium Wood Solution seal. Avurudu theme.","CTA":"Send Message","Notes":"#NipponPaintLanka #TheCoatingsExpert #NIPSEAGroup. Painter.lk co-branding. Avurudu seasonal."},{"#":"19","Advertiser":"Nippon Paint Lanka","Product / Sub-brand":"Aqua Proof 7 in 1","FB Handle":"@NipponPaintLanka","FB Followers":"204.8K","IG Handle":"@nipponpaintlk","IG Followers":"2.2K","Category":"Home Decor","Library ID":"1288601676455983","Date Started":"16 Mar 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"New look, new protection for your walls this Avurudu — Aqua Proof 7 in 1.","Creative Description":"Nippon mascot with Aqua Proof 7 in 1 bucket. Modern house render. Avurudu branding. #AquaProof7in1","CTA":"Send Message","Notes":"#NipponPaintLanka #TheCoatingsExpert #NIPSEAGroup. Painter.lk co-branding."},{"#":"20","Advertiser":"Nippon Paint Lanka","Product / Sub-brand":"Aqua Proof 7 in 1","FB Handle":"@NipponPaintLanka","FB Followers":"204.8K","IG Handle":"@nipponpaintlk","IG Followers":"2.2K","Category":"Home Decor","Library ID":"950565864163156","Date Started":"16 Mar 2026","Platforms":"Facebook, Instagram, Messenger, Threads","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Best time to repaint — get Aqua Proof 7 in 1 at the lowest price via Nippon Paint website.","Creative Description":"Nippon mascot with Aqua Proof 7 in 1. House render. Price/discount message. Avurudu theme.","CTA":"Send Message","Notes":"Price-led offer variant. Directs to Nippon Paint website to purchase."},{"#":"21","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"1271055828268430","Date Started":"24 Feb 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"Dulux Powerflex — performance at the foundation, durability in every layer, strength & colour in one solution.","Creative Description":"Aerial London cityscape video. AkzoNobel branding. #DuluxWeathershieldPowerflexx #PowerUpYourWalls","CTA":"—","Notes":"Global AkzoNobel asset repurposed for Sri Lanka. Earliest Dulux ad in this set."},{"#":"22","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"2011185689803467","Date Started":"18 Mar 2026","Platforms":"Facebook, Instagram, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"Dulux Powerflex — performance, durability, strength & colour. Give your walls the power they deserve.","Creative Description":"Lighthouse close-up video. PERFORMANCE text overlay. AkzoNobel branding. #PowerUpYourWalls","CTA":"—","Notes":"Lighthouse creative — architectural performance visual"},{"#":"23","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"862055576873563","Date Started":"25 Feb 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"From foundation to finish — get the best protection for your walls and colour your life with Dulux.","Creative Description":"London aerial cityscape video. AkzoNobel. Multiple versions ad. #DuluxWeathershieldPowerflexx","CTA":"No button","Notes":"Multiple versions flag. Sinhala copy on same London aerial creative as English version."},{"#":"24","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"1683804936364220","Date Started":"18 Mar 2026","Platforms":"Facebook, Instagram, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"Dulux Powerflex — performance, durability, strength & colour. Give your walls the power they deserve.","Creative Description":"Old English Sheepdog mascot on beach. AkzoNobel. Multiple versions (1 of 3). #PowerUpYourWalls","CTA":"—","Notes":"Sheepdog brand mascot creative — 3 versions in this ad set. Key brand asset."},{"#":"25","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"1609538867006882","Date Started":"18 Mar 2026","Platforms":"Facebook, Instagram, Threads","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"From foundation to finish — get the best protection for your walls and colour your life with Dulux.","Creative Description":"Old English Sheepdog mascot on beach. AkzoNobel. Sinhala copy. #DuluxWeathershieldPowerflexx","CTA":"—","Notes":"Sinhala cut of sheepdog mascot creative."},{"#":"26","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"2159036588270717","Date Started":"18 Mar 2026","Platforms":"Facebook, Instagram, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"Dulux Powerflex — performance, durability, strength & colour. Give your walls the power they deserve.","Creative Description":"Lighthouse video — PERFORMANCE + DURABILITY text overlays. AkzoNobel. #PowerUpYourWalls","CTA":"—","Notes":"Second lighthouse creative variant with both PERFORMANCE & DURABILITY text overlays."},{"#":"27","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"1873436716696096","Date Started":"19 Mar 2026","Platforms":"Facebook, Instagram, Threads","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"From foundation to finish — get the best protection for your walls and colour your life with Dulux.","Creative Description":"Lighthouse video — PERFORMANCE text overlay. AkzoNobel. Sinhala copy. #PowerUpYourWalls","CTA":"—","Notes":"Sinhala cut of lighthouse creative. Launched 19 Mar."},{"#":"28","Advertiser":"Dulux - Let's Colour","Product / Sub-brand":"Weathershield Powerflexx — Exterior","FB Handle":"@dulux.lk","FB Followers":"6.8M","IG Handle":"—","IG Followers":"—","Category":"Home Decor","Library ID":"913841471233591","Date Started":"18 Mar 2026","Platforms":"Facebook, Instagram, Threads","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"From foundation to finish — get the best protection for your walls and colour your life with Dulux.","Creative Description":"Galle Lighthouse at sunset — PERFORMANCE text overlay. Palm trees. AkzoNobel. #PowerUpYourWalls","CTA":"—","Notes":"Sri Lanka-specific Galle Lighthouse creative — localised asset vs global London/generic content."},{"#":"29","Advertiser":"JAT Paints","Product / Sub-brand":"Harris Brushes","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"734403479641410","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Paint your walls this Avurudu — trust Harris brushes for a professional finish.","Creative Description":"Harris brush product shot. Woman painting wall visual. Avurudu seasonal theme.","CTA":"—","Notes":"#Harris #HarrisSL #Harrisbrushes #HarrisUltimate #HarrisBudget #HarrisClassic #paintbrushes #JATHoldings"},{"#":"30","Advertiser":"JAT Paints","Product / Sub-brand":"WHITE by JAT — AI Video Contest","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"1282451913809426","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Single Image / AI Video","Language":"Sinhala","Copy / Message Summary":"Create an AI video of your Avurudu home using WHITE by JAT — contest to win prizes.","Creative Description":"WHITE by JAT Avurudu contest creative. Couple with paint. AI video generation concept. 2 ads use this creative.","CTA":"—","Notes":"2 ads share this creative. UGC/AI contest mechanic — unique activation vs competitors."},{"#":"31","Advertiser":"JAT Paints","Product / Sub-brand":"WHITE by JAT — Mr. White","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"1490912442646792","Date Started":"15 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"WHITE by JAT — Mr. White character video. Deliver to your home via website.","Creative Description":"Mr. White character brand mascot video. whitebyjat.com Shop Now CTA.","CTA":"Shop Now — whitebyjat.com","Notes":"Mr. White mascot — brand character asset. Earliest JAT ad in this set (15 Mar)."},{"#":"32","Advertiser":"JAT Paints","Product / Sub-brand":"Harris Brushes","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"2668997408319525","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Traditional craftsmanship meets modern trust — Harris brushes for every painting need.","Creative Description":"Harris brushes lifestyle image. Father-child visual. Harris brand shot.","CTA":"—","Notes":"#Harris #HarrisSL #Harrisbrushes #HarrisUltimate #HarrisBudget #HarrisClassic"},{"#":"33","Advertiser":"JAT Paints","Product / Sub-brand":"Harris Brushes","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"1580991373189104","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Start fresh this Avurudu — Harris brushes, trusted year after year.","Creative Description":"Harris brushes product pair shot. Clean studio visual. Avurudu theme.","CTA":"—","Notes":"#Harris #HarrisSL #Harrisbrushes #HarrisUltimate #HarrisBudget #HarrisClassic #JATHoldings"},{"#":"34","Advertiser":"JAT Paints","Product / Sub-brand":"WHITE by JAT — Easy Touch Up","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"1640592150406889","Date Started":"12 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Touch up your walls before Avurudu — White By JAT Easy Touch Up. Order online.","Creative Description":"Mr. White character — Easy Touch Up video. whitebyjat.com Shop Now CTA.","CTA":"Shop Now — whitebyjat.com","Notes":"Earliest overall JAT ad (12 Mar). Touch-up sub-product focus."},{"#":"35","Advertiser":"JAT Paints","Product / Sub-brand":"WHITE by JAT — Avurudu Delivery","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"1606401760626445","Date Started":"13 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Don't wait until Avurudu — paint your home now and get White By JAT delivered.","Creative Description":"Mr. White character — Avurudu delivery urgency video. whitebyjat.com Shop Now CTA.","CTA":"Shop Now — whitebyjat.com","Notes":"Urgency/pre-Avurudu messaging. Same Mr. White character creative series."},{"#":"36","Advertiser":"JAT Paints","Product / Sub-brand":"Harris Brushes","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"1641259340393856","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Trust Harris brushes like generations before you — tag someone who paints.","Creative Description":"Harris brushes engagement post. Comment/tag mechanic. Brand collage visual.","CTA":"—","Notes":"#Harris #HarrisSL #Harrisbrushes. Engagement/community mechanic — comment & tag."},{"#":"37","Advertiser":"JAT Paints","Product / Sub-brand":"WHITE by JAT — AI Video Contest","FB Handle":"ID: 702587329605646","FB Followers":"5.1K","IG Handle":"@jat_paints","IG Followers":"74","Category":"Home Decor","Library ID":"1656052115417186","Date Started":"23 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Single Image / AI Video","Language":"Sinhala","Copy / Message Summary":"Create an AI video of your Avurudu home — tag JAT Paints page to enter contest.","Creative Description":"WHITE by JAT Avurudu AI contest. Couple with paint. Tag-to-enter mechanic. Total active: 21 hrs.","CTA":"—","Notes":"Most recent JAT ad (23 Mar). 21 hrs active. Re-run of AI contest with tag mechanic variant."},{"#":"38","Advertiser":"JAT Wood Coatings","Product / Sub-brand":"Sayerlack / Masters / J Chem / Brush Master — Range","FB Handle":"ID: 904037122789237","FB Followers":"7K","IG Handle":"@jatwoodcoatings","IG Followers":"12","Category":"Home Decor","Library ID":"1606473137351716","Date Started":"16 Mar 2026","Platforms":"Facebook","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Follow JAT Wood Coatings' new Facebook page — Sayerlack, Masters, J Chem, Brush Master all in one place.","Creative Description":"Page awareness post with app mockup visual. Full product range mention.","CTA":"Like Page","Notes":"#JATHoldings #JATWoodCoatings #sayerlack. Brand new page awareness ad."},{"#":"39","Advertiser":"JAT Wood Coatings","Product / Sub-brand":"Water Base — Sayerlack","FB Handle":"ID: 904037122789237","FB Followers":"7K","IG Handle":"@jatwoodcoatings","IG Followers":"12","Category":"Home Decor","Library ID":"1710753453624842","Date Started":"16 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"JAT Water Base products priced from LKR 500 — with Loyalty programme benefits.","Creative Description":"JAT Loyalty programme video. Price tiers: 1L=500, 2.5L=1000, 4L/5L/6L=3000, 25L=5000. Sayerlack branding.","CTA":"—","Notes":"Price-led ad with Loyalty mechanic. Only ad showing explicit price points in this audit."},{"#":"40","Advertiser":"JAT Wood Coatings","Product / Sub-brand":"Sayerlack Wood Coating","FB Handle":"ID: 904037122789237","FB Followers":"7K","IG Handle":"@jatwoodcoatings","IG Followers":"12","Category":"Home Decor","Library ID":"941830468788571","Date Started":"16 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"Italian CATAS-certified Sayerlack Wood Coating — trusted for 70+ years by craftsmen worldwide.","Creative Description":"Craftsman/artisan video. CATAS certification credential. 70-year heritage claim.","CTA":"—","Notes":"#Sayerlack #JAT #Waterbase #JATHoldings. Credential-led ad — CATAS certification as key proof point."},{"#":"41","Advertiser":"JAT Wood Coatings","Product / Sub-brand":"Masters Primer — Doors & Windows","FB Handle":"ID: 904037122789237","FB Followers":"7K","IG Handle":"@jatwoodcoatings","IG Followers":"12","Category":"Home Decor","Library ID":"1332274558734058","Date Started":"22 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Single Image","Language":"Sinhala","Copy / Message Summary":"Water-based Masters Primer — protection and new look for all wall and woodwork surfaces.","Creative Description":"Polished dark wood door visual. Masters Primer product shot. JAT branding.","CTA":"—","Notes":"#JATHoldings #JATWoodCoatings #masters #WoodCoatings #woodenfurniture #FurniturProtection #doorandwindow"},{"#":"42","Advertiser":"JAT Wood Coatings","Product / Sub-brand":"Sayerlack / Masters / J Chem / Brush Master — Range","FB Handle":"ID: 904037122789237","FB Followers":"7K","IG Handle":"@jatwoodcoatings","IG Followers":"12","Category":"Home Decor","Library ID":"1482175966606387","Date Started":"23 Mar 2026","Platforms":"Facebook, Instagram, Messenger","Status":"Active","Ad Type":"Video","Language":"Sinhala","Copy / Message Summary":"JAT Wood Coatings — your trusted partner for every surface. Full brand range overview.","Creative Description":"Brand video — Sayerlack, J Chem, Masters and Brush Master product showcase. Outdoor/landscape visual.","CTA":"—","Notes":"Most recent JAT Wood Coatings ad (23 Mar). General brand/awareness video."},{"#":"43","Advertiser":"JAT Furnishing","Product / Sub-brand":"SEAFORM Bar Cabinet — Hafele","FB Handle":"@JATfurnishing","FB Followers":"12K","IG Handle":"@jat_furnishing","IG Followers":"1.1K","Category":"Furniture","Library ID":"1472372468009085","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger, WhatsApp, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"SEAFORM Bar Cabinet transforms storage into a refined architectural statement — designed for hosting.","Creative Description":"Bar cabinet product video. Concealed compartments, curated finishes. Visit JAT Lifestyle Studio, Colombo 04.","CTA":"Call +94 (74) 104 4556","Notes":"JAT Furnishing sub-brand. Not paint — furniture/lifestyle division of JAT Holdings."},{"#":"44","Advertiser":"JAT Furnishing","Product / Sub-brand":"OPPEIN Wardrobes","FB Handle":"@JATfurnishing","FB Followers":"12K","IG Handle":"@jat_furnishing","IG Followers":"1.1K","Category":"Furniture","Library ID":"925092477095736","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger, WhatsApp, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"OPPEIN Wardrobes — designed to bring order to every detail, transforming storage into seamless architecture.","Creative Description":"Wardrobe product video. Tailored compartments, refined finishes. Visit JAT Lifestyle Studio, Colombo 04.","CTA":"Call +94 (74) 104 4556","Notes":"OPPEIN is a premium Chinese wardrobe brand distributed by JAT Furnishing."},{"#":"45","Advertiser":"JAT Furnishing","Product / Sub-brand":"Herman Miller Sayl Chair","FB Handle":"@JATfurnishing","FB Followers":"12K","IG Handle":"@jat_furnishing","IG Followers":"1.1K","Category":"Furniture","Library ID":"901649649156414","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger, WhatsApp, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"Herman Miller Sayl Chair — frameless back and 3D Intelligent suspension keep you aligned all day.","Creative Description":"Sayl Chair product video. Ergonomic seating. Visit JAT Lifestyle Studio, Colombo 04.","CTA":"Call +94 (74) 104 4556","Notes":"Herman Miller is a global premium ergonomic brand. High-ticket product ad."},{"#":"46","Advertiser":"JAT Furnishing","Product / Sub-brand":"Herman Miller Cosm Chair","FB Handle":"@JATfurnishing","FB Followers":"12K","IG Handle":"@jat_furnishing","IG Followers":"1.1K","Category":"Furniture","Library ID":"1455728253232464","Date Started":"20 Mar 2026","Platforms":"Facebook, Instagram, Messenger, WhatsApp, Threads","Status":"Active","Ad Type":"Video","Language":"English","Copy / Message Summary":"Herman Miller Cosm Chair — intelligent design adapts to every movement, supporting your posture seamlessly.","Creative Description":"Cosm Chair product video. Ergonomic seating. Visit JAT Lifestyle Studio, Colombo 04.","CTA":"Call +94 (74) 104 4556","Notes":"Second Herman Miller chair model. Same campaign structure as Sayl Chair ad."}];
+
+// On load: try localStorage first, then fall back to default data
+if (!loadFromStorage()) {
+  ADS = DEFAULT_ADS;
+  const meta = { source: 'csv', filename: 'default-24-mar-2026.csv', date: '24 Mar 2026', count: DEFAULT_ADS.length };
+  saveToStorage(ADS, meta);
+  updateSourceBadge(meta);
+}
+render();
+
+// Auto-load from URL parameter (for bookmarkable dashboards)
+const urlParams = new URLSearchParams(window.location.search);
+const autoCSV = urlParams.get('csv');
+if (autoCSV) {
+  document.getElementById('csv-url').value = autoCSV;
+  loadFromURL();
+}
+</script>
+</body>
+</html>
